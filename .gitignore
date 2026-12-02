@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Environment & secrets
+.env
+*.env.local
+
+# Android native build & APK artifacts
+mobile/android/
+mobile/.expo/
+*.apk
+*.aab
+*.keystore
+
+# Logs & OS files
+npm-debug.log*
+.DS_Store
+Thumbs.db
