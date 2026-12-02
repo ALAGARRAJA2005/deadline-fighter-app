@@ -4,8 +4,8 @@ import { OverviewResponse, TaskItem, UserProfile } from '../types';
 const TOKEN_KEY = '@df_auth_token';
 const SERVER_URL_KEY = '@df_server_url';
 
-// Default points to local LAN IP for instant PC testing; change in-app to your free Render URL after deploying!
-export const DEFAULT_SERVER_URL = 'http://10.224.75.238:5000';
+// Default points to the live Render cloud backend; editable anytime inside the app!
+export const DEFAULT_SERVER_URL = 'https://deadline-fighter-app.onrender.com';
 
 let cachedServerUrl: string | null = null;
 let cachedToken: string | null = null;
@@ -53,7 +53,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
+  const timeout = setTimeout(() => controller.abort(), 45000);
 
   try {
     const response = await fetch(`${baseUrl}${path}`, {
@@ -80,7 +80,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 export async function checkServerHealth(urlOverride?: string): Promise<{ ok: boolean; dbState?: string; error?: string }> {
   const target = (urlOverride || (await getServerUrl())).trim().replace(/\/+$/, '');
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6000);
+  const timeout = setTimeout(() => controller.abort(), 45000);
   try {
     const res = await fetch(`${target}/health`, { signal: controller.signal });
     const data = await res.json();
