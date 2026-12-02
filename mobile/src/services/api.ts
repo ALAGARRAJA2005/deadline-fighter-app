@@ -2,27 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { OverviewResponse, TaskItem, UserProfile } from '../types';
 
 const TOKEN_KEY = '@df_auth_token';
-const SERVER_URL_KEY = '@df_server_url';
+export const API_BASE_URL = 'https://deadline-fighter-app.onrender.com';
 
-// Default points to the live Render cloud backend; editable anytime inside the app!
-export const DEFAULT_SERVER_URL = 'https://deadline-fighter-app.onrender.com';
-
-let cachedServerUrl: string | null = null;
 let cachedToken: string | null = null;
-
-export async function getServerUrl(): Promise<string> {
-  if (cachedServerUrl) return cachedServerUrl;
-  const stored = await AsyncStorage.getItem(SERVER_URL_KEY);
-  cachedServerUrl = stored || DEFAULT_SERVER_URL;
-  return cachedServerUrl;
-}
-
-export async function setServerUrl(url: string): Promise<string> {
-  const cleaned = url.trim().replace(/\/+$/, '');
-  cachedServerUrl = cleaned;
-  await AsyncStorage.setItem(SERVER_URL_KEY, cleaned);
-  return cleaned;
-}
 
 export async function getAuthToken(): Promise<string | null> {
   if (cachedToken) return cachedToken;
@@ -40,7 +22,6 @@ export async function setAuthToken(token: string | null): Promise<void> {
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const baseUrl = await getServerUrl();
   const token = await getAuthToken();
 
   const headers: Record<string, string> = {
@@ -56,7 +37,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const timeout = setTimeout(() => controller.abort(), 45000);
 
   try {
-    const response = await fetch(`${baseUrl}${path}`, {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
       headers,
       signal: controller.signal,
@@ -69,25 +50,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     return data as T;
   } catch (err: any) {
     if (err.name === 'AbortError') {
-      throw new Error(`Server timeout connecting to ${baseUrl}`);
+      throw new Error('Server is waking up or unreachable. Please try again in a few seconds.');
     }
     throw err;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-export async function checkServerHealth(urlOverride?: string): Promise<{ ok: boolean; dbState?: string; error?: string }> {
-  const target = (urlOverride || (await getServerUrl())).trim().replace(/\/+$/, '');
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45000);
-  try {
-    const res = await fetch(`${target}/health`, { signal: controller.signal });
-    const data = await res.json();
-    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
-    return { ok: true, dbState: data.dbState };
-  } catch (err: any) {
-    return { ok: false, error: err?.message || 'Cannot reach server' };
   } finally {
     clearTimeout(timeout);
   }
@@ -105,20 +70,11 @@ export async function login(email: string, password: string): Promise<{ token: s
 export async function register(
   name: string,
   email: string,
-  password: string,
-  seedDemoTasks = true
+  password: string
 ): Promise<{ token: string; user: UserProfile }> {
   const data = await request<{ token: string; user: UserProfile }>('/api/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ name, email, password, seedDemoTasks }),
-  });
-  await setAuthToken(data.token);
-  return data;
-}
-
-export async function loginDemo(): Promise<{ token: string; user: UserProfile }> {
-  const data = await request<{ token: string; user: UserProfile }>('/api/auth/demo', {
-    method: 'POST',
+    body: JSON.stringify({ name, email, password, seedDemoTasks: false }),
   });
   await setAuthToken(data.token);
   return data;

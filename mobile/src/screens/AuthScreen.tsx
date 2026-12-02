@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -12,8 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getServerUrl, login, loginDemo, register } from '../services/api';
-import { ServerModal } from '../components/ServerModal';
+import { login, register } from '../services/api';
 import { UserProfile } from '../types';
 import { COLORS } from '../theme';
 
@@ -26,21 +24,37 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [serverUrl, setServerUrlState] = useState('');
-  const [serverModalOpen, setServerModalOpen] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    getServerUrl().then(setServerUrlState);
-  }, []);
+  const switchMode = (next: 'login' | 'register') => {
+    setMode(next);
+    setErrorMsg(null);
+  };
 
   const handleSubmit = async () => {
-    if (!email.trim() || !password) {
-      Alert.alert('Required', 'Please enter email and password.');
+    setErrorMsg(null);
+    const trimmedEmail = email.trim().toLowerCase();
+
+    if (mode === 'register' && name.trim().length < 2) {
+      setErrorMsg('Please enter your full name (at least 2 characters).');
       return;
     }
-    if (mode === 'register' && !name.trim()) {
-      Alert.alert('Required', 'Please enter your name.');
+
+    if (!trimmedEmail || !trimmedEmail.includes('@') || !trimmedEmail.includes('.')) {
+      setErrorMsg('Please enter a valid email address (e.g. student@university.edu).');
+      return;
+    }
+
+    if (password.length < 6) {
+      setErrorMsg('Password must be at least 6 characters long.');
+      return;
+    }
+
+    if (mode === 'register' && password !== confirmPassword) {
+      setErrorMsg('Passwords do not match. Please re-enter carefully.');
       return;
     }
 
@@ -48,115 +62,198 @@ export const AuthScreen: React.FC<Props> = ({ onAuthenticated }) => {
     try {
       const res =
         mode === 'login'
-          ? await login(email.trim(), password)
-          : await register(name.trim(), email.trim(), password, true);
+          ? await login(trimmedEmail, password)
+          : await register(name.trim(), trimmedEmail, password);
       onAuthenticated(res.user);
     } catch (err: any) {
-      Alert.alert('Authentication Failed', err?.message || 'Check your credentials and server URL.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDemo = async () => {
-    setLoading(true);
-    try {
-      const res = await loginDemo();
-      onAuthenticated(res.user);
-    } catch (err: any) {
-      Alert.alert(
-        'Cannot Reach Backend',
-        `${err?.message || 'Connection error'}\n\nTap "Server URL" below to point to your deployed Render URL or PC Wi-Fi IP.`
-      );
+      setErrorMsg(err?.message || 'Unable to sign in. Please check your details and try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: COLORS.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: COLORS.bg }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        {/* Top Brand Header */}
         <View style={styles.hero}>
-          <View style={styles.logoCircle}>
-            <Ionicons name="calendar-clear" size={32} color="#FFFFFF" />
+          <View style={styles.logoBadge}>
+            <Ionicons name="calendar" size={28} color="#FFFFFF" />
           </View>
           <Text style={styles.brand}>DeadlineFighter</Text>
-          <Text style={styles.subtitle}>Academic Deadline Conflict Detector & Smart Study Scheduler</Text>
+          <Text style={styles.subtitle}>
+            Academic Deadline Conflict Detector & Smart Study Planner
+          </Text>
         </View>
 
+        {/* Auth Form Card */}
         <View style={styles.card}>
           <View style={styles.tabRow}>
             <TouchableOpacity
               style={[styles.tab, mode === 'login' && styles.tabActive]}
-              onPress={() => setMode('login')}
+              onPress={() => switchMode('login')}
             >
-              <Text style={[styles.tabText, mode === 'login' && styles.tabTextActive]}>Sign In</Text>
+              <Text style={[styles.tabText, mode === 'login' && styles.tabTextActive]}>
+                Sign In
+              </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.tab, mode === 'register' && styles.tabActive]}
-              onPress={() => setMode('register')}
+              onPress={() => switchMode('register')}
             >
-              <Text style={[styles.tabText, mode === 'register' && styles.tabTextActive]}>Create Account</Text>
+              <Text style={[styles.tabText, mode === 'register' && styles.tabTextActive]}>
+                Create Account
+              </Text>
             </TouchableOpacity>
           </View>
 
-          {mode === 'register' && (
-            <TextInput
-              style={styles.input}
-              placeholder="Full Name"
-              value={name}
-              onChangeText={setName}
-            />
+          <Text style={styles.formLead}>
+            {mode === 'login'
+              ? 'Enter your account email and password to continue.'
+              : 'Fill in all required fields below to create your student account.'}
+          </Text>
+
+          {errorMsg && (
+            <View style={styles.errorBanner}>
+              <Ionicons name="alert-circle" size={18} color={COLORS.danger} />
+              <Text style={styles.errorText}>{errorMsg}</Text>
+            </View>
           )}
 
-          <TextInput
-            style={styles.input}
-            placeholder="Email address"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-          />
+          {mode === 'register' && (
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>
+                Full Name <Text style={styles.req}>*</Text>
+              </Text>
+              <View style={styles.inputWrap}>
+                <Ionicons name="person-outline" size={18} color={COLORS.textMuted} />
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. Arun Kumar"
+                  placeholderTextColor={COLORS.textMuted}
+                  value={name}
+                  onChangeText={setName}
+                  autoCapitalize="words"
+                />
+              </View>
+            </View>
+          )}
 
-          <TextInput
-            style={styles.input}
-            placeholder="Password (min 6 chars)"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-          />
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>
+              Email Address <Text style={styles.req}>*</Text>
+            </Text>
+            <View style={styles.inputWrap}>
+              <Ionicons name="mail-outline" size={18} color={COLORS.textMuted} />
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. arun@college.edu"
+                placeholderTextColor={COLORS.textMuted}
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+              />
+            </View>
+          </View>
 
-          <TouchableOpacity style={styles.primaryBtn} onPress={handleSubmit} disabled={loading}>
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>
+              Password <Text style={styles.req}>*</Text>
+            </Text>
+            <View style={styles.inputWrap}>
+              <Ionicons name="lock-closed-outline" size={18} color={COLORS.textMuted} />
+              <TextInput
+                style={styles.input}
+                placeholder={mode === 'register' ? 'Minimum 6 characters' : 'Enter your password'}
+                placeholderTextColor={COLORS.textMuted}
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPassword}
+              />
+              <TouchableOpacity onPress={() => setShowPassword((v) => !v)} hitSlop={8}>
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={19}
+                  color={COLORS.textMuted}
+                />
+              </TouchableOpacity>
+            </View>
+            {mode === 'register' && (
+              <Text style={styles.hint}>Use at least 6 characters for account security.</Text>
+            )}
+          </View>
+
+          {mode === 'register' && (
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>
+                Confirm Password <Text style={styles.req}>*</Text>
+              </Text>
+              <View style={styles.inputWrap}>
+                <Ionicons name="shield-checkmark-outline" size={18} color={COLORS.textMuted} />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Re-enter your password"
+                  placeholderTextColor={COLORS.textMuted}
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  secureTextEntry={!showPassword}
+                />
+              </View>
+            </View>
+          )}
+
+          <TouchableOpacity
+            style={[styles.primaryBtn, loading && { opacity: 0.7 }]}
+            onPress={handleSubmit}
+            disabled={loading}
+            activeOpacity={0.85}
+          >
             {loading ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.primaryBtnText}>{mode === 'login' ? 'Sign In' : 'Sign Up & Start'}</Text>
+              <Text style={styles.primaryBtnText}>
+                {mode === 'login' ? 'Sign In' : 'Create My Account'}
+              </Text>
             )}
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.demoBtn} onPress={handleDemo} disabled={loading}>
-            <Ionicons name="flash" size={18} color={COLORS.primary} />
-            <Text style={styles.demoBtnText}>1-Tap Demo Student Login</Text>
+          <TouchableOpacity
+            style={styles.switchLink}
+            onPress={() => switchMode(mode === 'login' ? 'register' : 'login')}
+          >
+            <Text style={styles.switchText}>
+              {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
+              <Text style={styles.switchAccent}>
+                {mode === 'login' ? 'Create Account' : 'Sign In'}
+              </Text>
+            </Text>
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.serverPill} onPress={() => setServerModalOpen(true)}>
-          <Ionicons name="server-outline" size={16} color={COLORS.primary} />
-          <Text style={styles.serverText} numberOfLines={1}>
-            Server URL: {serverUrl || 'Configure'}
-          </Text>
-          <Text style={styles.serverChange}>Change</Text>
-        </TouchableOpacity>
-
-        <ServerModal
-          visible={serverModalOpen}
-          onClose={() => setServerModalOpen(false)}
-          onSaved={(u) => setServerUrlState(u)}
-        />
+        {/* Feature Highlights Footer */}
+        <View style={styles.featureStrip}>
+          <FeatureChip icon="warning-outline" text="Conflict Alerts" />
+          <FeatureChip icon="bar-chart-outline" text="Workload Balance" />
+          <FeatureChip icon="notifications-outline" text="Smart Reminders" />
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 };
+
+const FeatureChip: React.FC<{ icon: keyof typeof Ionicons.glyphMap; text: string }> = ({
+  icon,
+  text,
+}) => (
+  <View style={styles.featureChip}>
+    <Ionicons name={icon} size={14} color={COLORS.primary} />
+    <Text style={styles.featureChipText}>{text}</Text>
+  </View>
+);
 
 const styles = StyleSheet.create({
   container: {
@@ -166,12 +263,12 @@ const styles = StyleSheet.create({
   },
   hero: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 22,
   },
-  logoCircle: {
-    width: 66,
-    height: 66,
-    borderRadius: 20,
+  logoBadge: {
+    width: 60,
+    height: 60,
+    borderRadius: 18,
     backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
@@ -182,30 +279,34 @@ const styles = StyleSheet.create({
     fontSize: 26,
     fontWeight: '800',
     color: COLORS.text,
+    letterSpacing: -0.5,
   },
   subtitle: {
     fontSize: 13,
     color: COLORS.textMuted,
     textAlign: 'center',
     marginTop: 4,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
+    lineHeight: 18,
   },
   card: {
     backgroundColor: COLORS.card,
     borderRadius: 20,
     padding: 20,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     elevation: 2,
   },
   tabRow: {
     flexDirection: 'row',
-    backgroundColor: COLORS.bg,
+    backgroundColor: COLORS.surfaceMuted,
     borderRadius: 12,
     padding: 4,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   tab: {
     flex: 1,
-    paddingVertical: 9,
+    paddingVertical: 10,
     borderRadius: 9,
     alignItems: 'center',
   },
@@ -220,64 +321,112 @@ const styles = StyleSheet.create({
   },
   tabTextActive: {
     color: COLORS.primary,
+    fontWeight: '700',
   },
-  input: {
+  formLead: {
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginBottom: 14,
+    lineHeight: 17,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.dangerSoft,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 14,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 12,
+    color: COLORS.danger,
+    fontWeight: '600',
+    lineHeight: 17,
+  },
+  fieldGroup: {
+    marginBottom: 13,
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+    marginBottom: 6,
+  },
+  req: {
+    color: COLORS.danger,
+  },
+  inputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     borderWidth: 1,
     borderColor: COLORS.border,
+    backgroundColor: COLORS.bg,
     borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    fontSize: 15,
-    marginBottom: 12,
+    paddingHorizontal: 12,
+    height: 46,
+  },
+  input: {
+    flex: 1,
+    fontSize: 14,
     color: COLORS.text,
+  },
+  hint: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    marginTop: 4,
   },
   primaryBtn: {
     backgroundColor: COLORS.primary,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
-    marginTop: 4,
+    marginTop: 6,
+    elevation: 2,
   },
   primaryBtnText: {
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
   },
-  demoBtn: {
-    flexDirection: 'row',
+  switchLink: {
+    marginTop: 14,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 12,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: COLORS.primarySoft,
   },
-  demoBtnText: {
-    color: COLORS.primary,
-    fontWeight: '700',
-    fontSize: 14,
-  },
-  serverPill: {
-    marginTop: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.card,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  serverText: {
-    flex: 1,
-    fontSize: 12,
+  switchText: {
+    fontSize: 13,
     color: COLORS.textMuted,
   },
-  serverChange: {
-    fontSize: 12,
-    fontWeight: '700',
+  switchAccent: {
     color: COLORS.primary,
+    fontWeight: '700',
+  },
+  featureStrip: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 18,
+  },
+  featureChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  featureChipText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
   },
 });

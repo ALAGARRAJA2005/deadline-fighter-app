@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   ScrollView,
   StyleSheet,
@@ -22,15 +21,29 @@ interface Props {
   onSubmit: (payload: Partial<TaskItem>) => Promise<void>;
 }
 
-const TYPES: TaskType[] = ['assignment', 'exam', 'presentation', 'submission', 'project'];
+const TYPES: Array<{ key: TaskType; label: string }> = [
+  { key: 'assignment', label: 'Assignment' },
+  { key: 'exam', label: 'Exam' },
+  { key: 'presentation', label: 'Presentation' },
+  { key: 'submission', label: 'Submission' },
+  { key: 'project', label: 'Project' },
+];
+
 const PRIORITIES: TaskPriority[] = ['low', 'medium', 'high', 'critical'];
+
+const QUICK_DATES = [
+  { label: 'Today', offset: 0 },
+  { label: 'Tomorrow', offset: 1 },
+  { label: '+3 Days', offset: 3 },
+  { label: '+1 Week', offset: 7 },
+];
 
 export const TaskModal: React.FC<Props> = ({ visible, initialTask, onClose, onSubmit }) => {
   const [title, setTitle] = useState('');
   const [courseCode, setCourseCode] = useState('');
   const [type, setType] = useState<TaskType>('assignment');
   const [dateStr, setDateStr] = useState('');
-  const [timeStr, setTimeStr] = useState('14:00');
+  const [timeStr, setTimeStr] = useState('17:00');
   const [estimatedHours, setEstimatedHours] = useState('3');
   const [weightPercentage, setWeightPercentage] = useState('15');
   const [priority, setPriority] = useState<TaskPriority>('high');
@@ -38,9 +51,11 @@ export const TaskModal: React.FC<Props> = ({ visible, initialTask, onClose, onSu
   const [notes, setNotes] = useState('');
   const [reminderEnabled, setReminderEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible) return;
+    setErrorMsg(null);
     if (initialTask) {
       const due = new Date(initialTask.dueDate);
       setTitle(initialTask.title);
@@ -73,15 +88,26 @@ export const TaskModal: React.FC<Props> = ({ visible, initialTask, onClose, onSu
     }
   }, [visible, initialTask]);
 
+  const applyQuickDate = (offsetDays: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    setDateStr(toLocalDateKey(d));
+  };
+
   const handleSave = async () => {
-    if (!title.trim() || !courseCode.trim()) {
-      Alert.alert('Missing fields', 'Please enter both task title and course code.');
+    setErrorMsg(null);
+    if (!courseCode.trim()) {
+      setErrorMsg('Course Code is required (e.g. CS 301 or IAT 309W).');
+      return;
+    }
+    if (!title.trim()) {
+      setErrorMsg('Deadline Title is required (e.g. Midterm Exam or Lab Report).');
       return;
     }
 
     const parsedDate = new Date(`${dateStr.trim()}T${timeStr.trim()}:00`);
     if (isNaN(parsedDate.getTime())) {
-      Alert.alert('Invalid Date/Time', 'Use YYYY-MM-DD for date and HH:MM (24h) for time.');
+      setErrorMsg('Invalid Date or Time. Use YYYY-MM-DD (e.g. 2026-12-05) and 24h HH:MM (e.g. 14:30).');
       return;
     }
 
@@ -101,7 +127,7 @@ export const TaskModal: React.FC<Props> = ({ visible, initialTask, onClose, onSu
       });
       onClose();
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Could not save task');
+      setErrorMsg(err?.message || 'Could not save deadline. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -111,27 +137,44 @@ export const TaskModal: React.FC<Props> = ({ visible, initialTask, onClose, onSu
     <Modal visible={visible} animationType="slide" transparent>
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
+          <View style={styles.handle} />
           <View style={styles.header}>
-            <Text style={styles.title}>{initialTask ? 'Edit Deadline' : 'Add Academic Deadline'}</Text>
-            <TouchableOpacity onPress={onClose}>
-              <Ionicons name="close" size={24} color={COLORS.textMuted} />
+            <View>
+              <Text style={styles.title}>{initialTask ? 'Edit Deadline' : 'New Academic Deadline'}</Text>
+              <Text style={styles.subtitle}>Required fields are marked with *</Text>
+            </View>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+              <Ionicons name="close" size={22} color={COLORS.textSecondary} />
             </TouchableOpacity>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false}>
-            <Text style={styles.label}>Course Code</Text>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            {errorMsg && (
+              <View style={styles.errorBanner}>
+                <Ionicons name="alert-circle" size={16} color={COLORS.danger} />
+                <Text style={styles.errorText}>{errorMsg}</Text>
+              </View>
+            )}
+
+            <Text style={styles.label}>
+              Course Code <Text style={styles.req}>*</Text>
+            </Text>
             <TextInput
               style={styles.input}
-              placeholder="e.g. IAT 309W"
+              placeholder="e.g. CS 301 or IAT 309W"
+              placeholderTextColor={COLORS.textMuted}
               value={courseCode}
               onChangeText={setCourseCode}
               autoCapitalize="characters"
             />
 
-            <Text style={styles.label}>Title</Text>
+            <Text style={styles.label}>
+              Deadline Title <Text style={styles.req}>*</Text>
+            </Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. Research Paper First Draft"
+              placeholderTextColor={COLORS.textMuted}
               value={title}
               onChangeText={setTitle}
             />
@@ -140,25 +183,54 @@ export const TaskModal: React.FC<Props> = ({ visible, initialTask, onClose, onSu
             <View style={styles.chipRow}>
               {TYPES.map((t) => (
                 <TouchableOpacity
-                  key={t}
-                  style={[styles.chip, type === t && styles.chipActive]}
-                  onPress={() => setType(t)}
+                  key={t.key}
+                  style={[styles.chip, type === t.key && styles.chipActive]}
+                  onPress={() => setType(t.key)}
                 >
-                  <Text style={[styles.chipText, type === t && styles.chipTextActive]}>
-                    {t.charAt(0).toUpperCase() + t.slice(1)}
+                  <Text style={[styles.chipText, type === t.key && styles.chipTextActive]}>
+                    {t.label}
                   </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.label}>Quick Date Select</Text>
+            <View style={styles.chipRow}>
+              {QUICK_DATES.map((q) => (
+                <TouchableOpacity
+                  key={q.label}
+                  style={styles.quickChip}
+                  onPress={() => applyQuickDate(q.offset)}
+                >
+                  <Text style={styles.quickChipText}>{q.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
 
             <View style={styles.row}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Due Date (YYYY-MM-DD)</Text>
-                <TextInput style={styles.input} value={dateStr} onChangeText={setDateStr} placeholder="2026-12-05" />
+                <Text style={styles.label}>
+                  Due Date (YYYY-MM-DD) <Text style={styles.req}>*</Text>
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  value={dateStr}
+                  onChangeText={setDateStr}
+                  placeholder="2026-12-05"
+                  placeholderTextColor={COLORS.textMuted}
+                />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Due Time (24h HH:MM)</Text>
-                <TextInput style={styles.input} value={timeStr} onChangeText={setTimeStr} placeholder="14:30" />
+                <Text style={styles.label}>
+                  Due Time (24h HH:MM) <Text style={styles.req}>*</Text>
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  value={timeStr}
+                  onChangeText={setTimeStr}
+                  placeholder="14:30"
+                  placeholderTextColor={COLORS.textMuted}
+                />
               </View>
             </View>
 
@@ -170,6 +242,7 @@ export const TaskModal: React.FC<Props> = ({ visible, initialTask, onClose, onSu
                   value={estimatedHours}
                   onChangeText={setEstimatedHours}
                   keyboardType="decimal-pad"
+                  placeholder="3"
                 />
               </View>
               <View style={{ flex: 1 }}>
@@ -179,11 +252,12 @@ export const TaskModal: React.FC<Props> = ({ visible, initialTask, onClose, onSu
                   value={weightPercentage}
                   onChangeText={setWeightPercentage}
                   keyboardType="numeric"
+                  placeholder="15"
                 />
               </View>
             </View>
 
-            <Text style={styles.label}>Priority</Text>
+            <Text style={styles.label}>Priority Level</Text>
             <View style={styles.chipRow}>
               {PRIORITIES.map((p) => (
                 <TouchableOpacity
@@ -198,36 +272,48 @@ export const TaskModal: React.FC<Props> = ({ visible, initialTask, onClose, onSu
               ))}
             </View>
 
-            <Text style={styles.label}>Course Tag Color</Text>
+            <Text style={styles.label}>Course Accent Color</Text>
             <View style={styles.colorRow}>
               {COLORS.coursePalette.map((c) => (
                 <TouchableOpacity
                   key={c}
                   onPress={() => setColor(c)}
                   style={[styles.colorDot, { backgroundColor: c }, color === c && styles.colorDotActive]}
-                />
+                >
+                  {color === c && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
+                </TouchableOpacity>
               ))}
             </View>
 
-            <Text style={styles.label}>Notes</Text>
+            <Text style={styles.label}>Notes (Optional)</Text>
             <TextInput
-              style={[styles.input, { height: 70, textAlignVertical: 'top' }]}
+              style={[styles.input, { height: 68, textAlignVertical: 'top', paddingTop: 10 }]}
               value={notes}
               onChangeText={setNotes}
               multiline
-              placeholder="Syllabus topics, rubric notes..."
+              placeholder="Chapters to study, submission link, team details..."
+              placeholderTextColor={COLORS.textMuted}
             />
 
             <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Enable Submission Reminders (24h & 3h before)</Text>
-              <Switch value={reminderEnabled} onValueChange={setReminderEnabled} trackColor={{ true: COLORS.primary }} />
+              <View style={{ flex: 1, marginRight: 10 }}>
+                <Text style={styles.switchLabel}>Submission Reminders</Text>
+                <Text style={styles.switchSub}>Notify 24h & configured lead time before due date</Text>
+              </View>
+              <Switch
+                value={reminderEnabled}
+                onValueChange={setReminderEnabled}
+                trackColor={{ false: COLORS.border, true: COLORS.primary }}
+              />
             </View>
 
             <TouchableOpacity style={styles.submitBtn} onPress={handleSave} disabled={saving}>
               {saving ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text style={styles.submitText}>{initialTask ? 'Update Deadline' : 'Save Deadline'}</Text>
+                <Text style={styles.submitText}>
+                  {initialTask ? 'Save Changes' : 'Add Deadline'}
+                </Text>
               )}
             </TouchableOpacity>
           </ScrollView>
@@ -240,43 +326,87 @@ export const TaskModal: React.FC<Props> = ({ visible, initialTask, onClose, onSu
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(17,24,39,0.55)',
+    backgroundColor: 'rgba(15,23,42,0.55)',
     justifyContent: 'flex-end',
   },
   sheet: {
     backgroundColor: COLORS.card,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    padding: 20,
-    maxHeight: '90%',
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+    paddingTop: 10,
+    maxHeight: '92%',
+  },
+  handle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: COLORS.border,
+    alignSelf: 'center',
+    marginBottom: 10,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 14,
   },
   title: {
     fontSize: 19,
-    fontWeight: '700',
+    fontWeight: '800',
     color: COLORS.text,
+  },
+  subtitle: {
+    fontSize: 12,
+    color: COLORS.textMuted,
+    marginTop: 2,
+  },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.surfaceMuted,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.dangerSoft,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 10,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 12,
+    color: COLORS.danger,
+    fontWeight: '600',
   },
   label: {
     fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.textMuted,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
     marginBottom: 5,
-    marginTop: 6,
+    marginTop: 8,
+  },
+  req: {
+    color: COLORS.danger,
   },
   input: {
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
+    backgroundColor: COLORS.bg,
+    borderRadius: 11,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
     fontSize: 14,
     color: COLORS.text,
-    marginBottom: 6,
+    marginBottom: 4,
   },
   row: {
     flexDirection: 'row',
@@ -286,7 +416,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 8,
+    marginBottom: 4,
   },
   chip: {
     paddingHorizontal: 12,
@@ -303,10 +433,22 @@ const styles = StyleSheet.create({
   chipText: {
     fontSize: 12,
     fontWeight: '600',
-    color: COLORS.text,
+    color: COLORS.textSecondary,
   },
   chipTextActive: {
     color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  quickChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: COLORS.primarySoft,
+  },
+  quickChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
   },
   colorRow: {
     flexDirection: 'row',
@@ -314,33 +456,45 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
   colorDot: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   colorDotActive: {
-    borderWidth: 3,
+    borderWidth: 2,
     borderColor: COLORS.text,
   },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginVertical: 10,
+    backgroundColor: COLORS.bg,
+    borderRadius: 12,
+    padding: 12,
+    marginVertical: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   switchLabel: {
-    flex: 1,
     fontSize: 13,
+    fontWeight: '700',
     color: COLORS.text,
-    marginRight: 10,
+  },
+  switchSub: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    marginTop: 2,
   },
   submitBtn: {
     backgroundColor: COLORS.primary,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
-    marginTop: 10,
-    marginBottom: 20,
+    marginTop: 4,
+    marginBottom: 10,
+    elevation: 2,
   },
   submitText: {
     color: '#FFFFFF',

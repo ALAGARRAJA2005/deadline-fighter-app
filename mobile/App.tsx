@@ -57,7 +57,7 @@ export default function App() {
       setOverview(overviewRes);
       syncTaskReminders(tasksRes.tasks).catch(() => {});
     } catch (err: any) {
-      Alert.alert('Sync Error', err?.message || 'Could not load tasks from server.');
+      Alert.alert('Sync Error', err?.message || 'Could not refresh deadlines.');
     } finally {
       setRefreshing(false);
     }
@@ -116,7 +116,9 @@ export default function App() {
       await loadData();
       Alert.alert(
         'Schedule Balanced',
-        `Allocated study blocks across ${res.appliedCount} active tasks to reduce deadline overload!`
+        res.appliedCount > 0
+          ? `Allocated study blocks across ${res.appliedCount} active tasks to reduce deadline overload.`
+          : 'Add active deadlines first to generate study time blocks.'
       );
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'Failed to apply recommended schedule');
@@ -145,6 +147,8 @@ export default function App() {
     setOverview(null);
   };
 
+  const topPad = Platform.OS === 'android' ? RNStatusBar.currentHeight || 28 : 44;
+
   if (booting) {
     return (
       <View style={styles.center}>
@@ -155,7 +159,7 @@ export default function App() {
 
   if (!user) {
     return (
-      <View style={[styles.safe, { paddingTop: Platform.OS === 'android' ? RNStatusBar.currentHeight || 28 : 44 }]}>
+      <View style={[styles.safe, { paddingTop: topPad }]}>
         <StatusBar style="dark" />
         <AuthScreen onAuthenticated={(u) => setUser(u)} />
       </View>
@@ -165,109 +169,126 @@ export default function App() {
   const conflictCount = overview?.conflicts.length || 0;
 
   return (
-    <View style={[styles.safe, { paddingTop: Platform.OS === 'android' ? RNStatusBar.currentHeight || 28 : 44 }]}>
+    <View style={[styles.safe, { paddingTop: topPad }]}>
       <StatusBar style="dark" />
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <View style={styles.logoMini}>
-              <Ionicons name="calendar-clear" size={16} color="#FFFFFF" />
-            </View>
-            <Text style={styles.headerTitle}>DeadlineFighter</Text>
+
+      {/* Top App Header */}
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
+          <View style={styles.logoMini}>
+            <Ionicons name="calendar" size={16} color="#FFFFFF" />
           </View>
-          <TouchableOpacity onPress={loadData} style={styles.refreshBtn}>
-            <Ionicons name="refresh" size={20} color={COLORS.primary} />
+          <View>
+            <Text style={styles.headerTitle}>DeadlineFighter</Text>
+            <Text style={styles.headerSub}>Academic Planner</Text>
+          </View>
+        </View>
+        <View style={styles.headerRight}>
+          <TouchableOpacity onPress={loadData} style={styles.iconBtn}>
+            <Ionicons name="refresh" size={19} color={COLORS.primary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setActiveTab('settings')}
+            style={styles.avatarBadge}
+          >
+            <Text style={styles.avatarBadgeText}>{user.name.slice(0, 1).toUpperCase()}</Text>
           </TouchableOpacity>
         </View>
+      </View>
 
-        {/* Active Screen */}
-        <View style={{ flex: 1 }}>
-          {activeTab === 'dashboard' && (
-            <DashboardScreen
-              user={user}
-              overview={overview}
-              tasks={tasks}
-              refreshing={refreshing}
-              onRefresh={loadData}
-              onOpenConflicts={() => setActiveTab('conflicts')}
-              onEditTask={handleEditTask}
-              onToggleComplete={handleToggleComplete}
-              onAutoSchedule={handleAutoSchedule}
-            />
-          )}
-          {activeTab === 'calendar' && (
-            <CalendarScreen
-              overview={overview}
-              tasks={tasks}
-              onEditTask={handleEditTask}
-              onToggleStudyBlock={handleToggleStudyBlock}
-              onAutoSchedule={handleAutoSchedule}
-            />
-          )}
-          {activeTab === 'conflicts' && (
-            <ConflictsScreen
-              overview={overview}
-              refreshing={refreshing}
-              onRefresh={loadData}
-              onApplySchedule={handleAutoSchedule}
-            />
-          )}
-          {activeTab === 'settings' && (
-            <SettingsScreen
-              user={user}
-              tasks={tasks}
-              onUserUpdated={setUser}
-              onLogout={handleLogout}
-            />
-          )}
-        </View>
+      {/* Main Content */}
+      <View style={{ flex: 1 }}>
+        {activeTab === 'dashboard' && (
+          <DashboardScreen
+            user={user}
+            overview={overview}
+            tasks={tasks}
+            refreshing={refreshing}
+            onRefresh={loadData}
+            onAddTask={() => {
+              setEditingTask(null);
+              setTaskModalOpen(true);
+            }}
+            onOpenConflicts={() => setActiveTab('conflicts')}
+            onEditTask={handleEditTask}
+            onToggleComplete={handleToggleComplete}
+            onAutoSchedule={handleAutoSchedule}
+          />
+        )}
+        {activeTab === 'calendar' && (
+          <CalendarScreen
+            overview={overview}
+            tasks={tasks}
+            onEditTask={handleEditTask}
+            onToggleStudyBlock={handleToggleStudyBlock}
+            onAutoSchedule={handleAutoSchedule}
+          />
+        )}
+        {activeTab === 'conflicts' && (
+          <ConflictsScreen
+            overview={overview}
+            refreshing={refreshing}
+            onRefresh={loadData}
+            onApplySchedule={handleAutoSchedule}
+          />
+        )}
+        {activeTab === 'settings' && (
+          <SettingsScreen
+            user={user}
+            tasks={tasks}
+            onUserUpdated={setUser}
+            onLogout={handleLogout}
+          />
+        )}
+      </View>
 
-        {/* Floating Add Deadline Button */}
-        <TouchableOpacity
-          style={styles.fab}
-          onPress={() => {
-            setEditingTask(null);
-            setTaskModalOpen(true);
-          }}
-        >
-          <Ionicons name="add" size={28} color="#FFFFFF" />
-        </TouchableOpacity>
+      {/* Floating Add Deadline Button */}
+      <TouchableOpacity
+        style={styles.fab}
+        activeOpacity={0.85}
+        onPress={() => {
+          setEditingTask(null);
+          setTaskModalOpen(true);
+        }}
+      >
+        <Ionicons name="add" size={26} color="#FFFFFF" />
+      </TouchableOpacity>
 
-        {/* Bottom Navigation Bar */}
-        <View style={styles.tabBar}>
-          <TabButton
-            icon="home"
-            label="Overview"
-            active={activeTab === 'dashboard'}
-            onPress={() => setActiveTab('dashboard')}
-          />
-          <TabButton
-            icon="calendar"
-            label="Calendar"
-            active={activeTab === 'calendar'}
-            onPress={() => setActiveTab('calendar')}
-          />
-          <TabButton
-            icon="warning"
-            label="Conflicts"
-            badge={conflictCount > 0 ? conflictCount : undefined}
-            active={activeTab === 'conflicts'}
-            onPress={() => setActiveTab('conflicts')}
-          />
-          <TabButton
-            icon="settings"
-            label="Settings"
-            active={activeTab === 'settings'}
-            onPress={() => setActiveTab('settings')}
-          />
-        </View>
-
-        <TaskModal
-          visible={taskModalOpen}
-          initialTask={editingTask}
-          onClose={() => setTaskModalOpen(false)}
-          onSubmit={handleSaveTask}
+      {/* Polished Bottom Navigation Bar */}
+      <View style={styles.tabBar}>
+        <TabButton
+          icon={activeTab === 'dashboard' ? 'home' : 'home-outline'}
+          label="Overview"
+          active={activeTab === 'dashboard'}
+          onPress={() => setActiveTab('dashboard')}
         />
+        <TabButton
+          icon={activeTab === 'calendar' ? 'calendar' : 'calendar-outline'}
+          label="Calendar"
+          active={activeTab === 'calendar'}
+          onPress={() => setActiveTab('calendar')}
+        />
+        <TabButton
+          icon={activeTab === 'conflicts' ? 'warning' : 'warning-outline'}
+          label="Conflicts"
+          badge={conflictCount > 0 ? conflictCount : undefined}
+          active={activeTab === 'conflicts'}
+          onPress={() => setActiveTab('conflicts')}
+        />
+        <TabButton
+          icon={activeTab === 'settings' ? 'settings' : 'settings-outline'}
+          label="Settings"
+          active={activeTab === 'settings'}
+          onPress={() => setActiveTab('settings')}
+        />
+      </View>
+
+      <TaskModal
+        visible={taskModalOpen}
+        initialTask={editingTask}
+        onClose={() => setTaskModalOpen(false)}
+        onSubmit={handleSaveTask}
+      />
     </View>
   );
 }
@@ -281,9 +302,9 @@ interface TabBtnProps {
 }
 
 const TabButton: React.FC<TabBtnProps> = ({ icon, label, active, badge, onPress }) => (
-  <TouchableOpacity style={styles.tabBtn} onPress={onPress}>
-    <View>
-      <Ionicons name={icon} size={22} color={active ? COLORS.primary : COLORS.textMuted} />
+  <TouchableOpacity style={styles.tabBtn} onPress={onPress} activeOpacity={0.75}>
+    <View style={[styles.tabIconPill, active && styles.tabIconPillActive]}>
+      <Ionicons name={icon} size={20} color={active ? COLORS.primary : COLORS.textMuted} />
       {badge !== undefined && (
         <View style={styles.tabBadge}>
           <Text style={styles.tabBadgeText}>{badge}</Text>
@@ -310,7 +331,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 11,
     backgroundColor: COLORS.card,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
@@ -318,28 +339,56 @@ const styles = StyleSheet.create({
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   logoMini: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '800',
     color: COLORS.text,
+    letterSpacing: -0.3,
   },
-  refreshBtn: {
-    padding: 6,
+  headerSub: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  iconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.primarySoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.primaryDark,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
   },
   fab: {
     position: 'absolute',
     right: 18,
-    bottom: 76,
+    bottom: 84,
     width: 56,
     height: 56,
     borderRadius: 28,
@@ -353,12 +402,23 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.card,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
-    paddingVertical: 8,
+    paddingTop: 8,
+    paddingBottom: 10,
+    paddingHorizontal: 8,
+    elevation: 8,
   },
   tabBtn: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  tabIconPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 16,
+  },
+  tabIconPillActive: {
+    backgroundColor: COLORS.primarySoft,
   },
   tabLabel: {
     fontSize: 11,
@@ -372,15 +432,15 @@ const styles = StyleSheet.create({
   },
   tabBadge: {
     position: 'absolute',
-    top: -4,
-    right: -10,
+    top: 0,
+    right: 4,
     backgroundColor: COLORS.danger,
     borderRadius: 9,
     minWidth: 16,
     height: 16,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 3,
+    paddingHorizontal: 4,
   },
   tabBadgeText: {
     color: '#FFFFFF',

@@ -236,12 +236,14 @@ const styles = StyleSheet.create({
   },
   summaryBar: {
     backgroundColor: COLORS.card,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: 14,
+    padding: 13,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   summaryTitle: {
     fontSize: 14,
@@ -272,6 +274,8 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     padding: 14,
     borderLeftWidth: 5,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     marginBottom: 10,
   },
   deadlineRow: {

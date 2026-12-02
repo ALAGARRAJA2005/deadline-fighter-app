@@ -169,6 +169,8 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 16,
     marginBottom: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     elevation: 1,
   },
   cardHeader: {
@@ -250,6 +252,8 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     padding: 14,
     borderLeftWidth: 5,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     marginBottom: 10,
   },
   conflictTop: {
